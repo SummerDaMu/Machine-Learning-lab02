@@ -1,0 +1,302 @@
+\documentclass[11pt,a4paper]{article}
+\usepackage{parskip}
+\setlength{\parindent}{0pt}
+\usepackage[utf8]{inputenc}
+\usepackage[T1]{fontenc}
+\usepackage{amsmath,amssymb}
+\usepackage{graphicx}
+\usepackage{booktabs}
+\usepackage{geometry}
+\geometry{margin=2.5cm}
+\usepackage{listings}
+\usepackage{xcolor}
+\usepackage{hyperref}
+
+\lstset{
+  language=R,
+  basicstyle=\ttfamily\small,
+  keywordstyle=\color{blue},
+  commentstyle=\color{gray},
+  stringstyle=\color{red!70!black},
+  breaklines=true,
+  frame=single,
+  numbers=left,
+  numberstyle=\tiny,
+  showstringspaces=false,
+  columns=fullflexible
+}
+
+\title{732A99/732A68/TDDE01 Machine Learning\\Computer Lab 2, Block 1}
+\author{Your Name}
+\date{\today}
+
+\begin{document}
+\maketitle
+
+\section*{Assignment 1: Explicit Regularization}
+
+\noindent
+The \texttt{tecator.csv} data set contains 215 meat samples, each described by a
+100-channel near-infrared absorbance spectrum and the analytically determined
+levels of moisture, fat and protein. The goal is to predict the fat content from
+the absorbance channels. The data were randomly split into a training set
+($50\%$, $n=107$) and a test set ($50\%$, $n=108$) using the partitioning code
+from Lecture~1a, slide~34, with \texttt{set.seed(12345)} set before sampling.
+Features were standardized using \texttt{preProcess} from the \texttt{caret}
+package; the scaling parameters were estimated on the training set and applied to
+both sets. All mean squared errors (MSEs) reported below are therefore computed
+on the \emph{standardized} scale.
+
+%------------------------------------------------------------
+\subsection*{Task 1.1: Linear regression}
+
+\textbf{Probabilistic model.} We assume that the fat content $Y$ is a linear
+function of the absorbance channels $X=(X_1,\dots,X_{100})$ plus independent
+Gaussian noise,
+\begin{equation}
+Y = X\beta + \varepsilon, \qquad \varepsilon \sim N(0,\sigma^2),
+\end{equation}
+equivalently $Y \mid X \sim N(X\beta, \sigma^2 I)$. The parameters $\beta$ and
+$\sigma^2$ are estimated by ordinary least squares (maximum likelihood under this
+model).
+
+\textbf{Fit and errors.} A linear regression model with all 100 channels as
+features was fitted to the training data. The resulting errors are:
+
+\begin{table}[h]
+\centering
+\begin{tabular}{lc}
+\toprule
+ & MSE (standardized scale) \\
+\midrule
+Training & $3.60\times10^{-5}$ \\
+Test     & $4.554$ \\
+\bottomrule
+\end{tabular}
+\end{table}
+
+\textbf{Comment on quality.} The training MSE is essentially zero, whereas the
+test MSE is larger by several orders of magnitude. This large gap is a clear sign
+of \emph{overfitting}: the model fits the training data almost perfectly but
+generalizes poorly to unseen data. With 100 predictors and only 107 training
+observations, the model has very little data per parameter, which explains the
+poor predictive performance. The linear regression model is therefore of low
+quality for prediction, and regularization is motivated.
+
+%------------------------------------------------------------
+\subsection*{Task 1.2: LASSO cost function}
+
+For the LASSO regression with all channels as features, the cost function to be
+minimized is
+\begin{equation}
+Q(\beta) = \sum_{i=1}^{n}\Bigl(y_i - \beta_0 - \sum_{j=1}^{p} x_{ij}\beta_j\Bigr)^2
++ \lambda \sum_{j=1}^{p} |\beta_j|,
+\end{equation}
+where $p=100$, $\lambda \ge 0$ is the penalty factor, and the intercept
+$\beta_0$ is not penalized. The $L_1$ penalty both shrinks coefficients and sets
+some of them exactly to zero, yielding automatic variable selection.
+
+%------------------------------------------------------------
+\subsection*{Task 1.3: Fitted LASSO and coefficient path}
+
+The LASSO model was fitted to the training data with \texttt{glmnet} 
+(\texttt{alpha = 1}, \texttt{family = "gaussian"}). 
+Figure~\ref{fig:lasso_path} shows the regression coefficients as a function of 
+\(\log\lambda\) (\texttt{xvar = "lambda"}).
+
+\begin{figure}[h]
+\centering
+\includegraphics[width=1\textwidth]{lab02_assignment1_plot1_lasso.png}
+\caption{LASSO coefficient paths as a function of $\log\lambda$.}
+\label{fig:lasso_path}
+\end{figure}
+
+\textbf{Interpretation.} At large $\lambda$ (left side of the plot, strong
+penalization) all coefficients are shrunk to zero. As $\lambda$ decreases, the
+$L_1$ penalty weakens and coefficients enter the model one by one; features that
+are most strongly associated with fat enter first. At very small $\lambda$ the
+paths approach the ordinary least-squares solution. The plot thus illustrates
+both the shrinkage and the variable-selection behavior of LASSO.
+
+\textbf{Choosing three features.} The fitted \texttt{glmnet} object stores the
+number of non-zero coefficients in \texttt{df}. The set of $\lambda$ values for
+which exactly three coefficients are non-zero spans
+\[
+\lambda \in [0.0562,\ 0.0677].
+\]
+Any $\lambda$ in this interval therefore yields a model with exactly three
+selected features.
+
+%------------------------------------------------------------
+\subsection*{Task 1.4: Ridge regression and comparison with LASSO}
+
+A Ridge model was fitted to the same training data (\texttt{alpha = 0}).
+Figure~\ref{fig:ridge_path} shows the corresponding coefficient paths.
+
+\begin{figure}[h]
+\centering
+\includegraphics[width=1\textwidth]{lab02_assignment1_plot2_ridge.png}
+\caption{Ridge coefficient paths as a function of \(\log\lambda\).}
+\label{fig:ridge_path}
+\end{figure}
+
+\textbf{Comparison and conclusions.} The two plots differ fundamentally. In the
+LASSO plot, coefficients are driven exactly to zero as $\lambda$ increases, and
+the number of non-zero coefficients decreases in a stepwise manner. In the Ridge
+plot, all 100 coefficients remain non-zero for every $\lambda$: the $L_2$ penalty
+shrinks coefficients towards zero but never sets them exactly to zero. This is why
+the Ridge fit never produces \texttt{df = 3}; its effective degrees of freedom
+decrease continuously but never reach 3. Consequently, if the goal is to select a
+model with only three features, LASSO is the appropriate method, whereas Ridge is
+preferable when all predictors should be retained while their magnitudes are
+controlled.
+
+%------------------------------------------------------------
+\subsection*{Task 1.5: Cross-validated LASSO}
+
+The optimal LASSO model was selected by $k$-fold cross-validation with the default
+number of folds, using \texttt{cv.glmnet} (\texttt{alpha = 1}).
+Figure~\ref{fig:cv_lasso} shows the cross-validation score as a function of
+$\log\lambda$.
+
+\begin{figure}[h]
+\centering
+\includegraphics[width=1\textwidth]{lab02_assignment1_plot3_cvlasso.png}
+\caption{Cross-validation MSE as a function of $\log\lambda$.}
+\label{fig:cv_lasso}
+\end{figure}
+
+\textbf{How the CV score changes with $\log\lambda$.} As $\log\lambda$ increases,
+the cross-validation MSE increases: stronger regularization shrinks more
+coefficients towards zero, which eventually leads to underfitting and higher
+prediction error. Within the displayed range, smaller $\lambda$ therefore gives
+better predictive performance.
+
+\textbf{Optimal model.} The optimal penalty factor is
+\[
+\lambda_{\min} = 0.00456, \qquad \log\lambda_{\min} \approx -5.39,
+\]
+and the corresponding model contains $8$ non-zero coefficients (features).
+
+\textbf{Comparison with $\log\lambda = -4$.} The CV MSE at the optimal
+$\lambda$ is $0.0836$, whereas at $\log\lambda=-4$ it is $0.1583$. The error bars
+at these two values do not overlap, which suggests that the optimal $\lambda$
+gives a substantially better prediction than $\log\lambda=-4$. This is
+supportive evidence of a practically meaningful improvement; a formal
+significance test would be required to establish statistical significance.
+
+\textbf{Test-set predictions.} Figure~\ref{fig:scatter} shows the original test
+values against the predicted test values for the optimal model.
+
+\begin{figure}[!htbp]
+\centering
+\includegraphics[width=1\textwidth]{lab02_assignment1_plot4_scatter_predictlasso.png}
+\caption{Original versus predicted test values for the optimal LASSO model. }
+\label{fig:scatter}
+\end{figure}
+
+The test MSE of the optimal LASSO model is $0.0862$, compared with $4.554$ for
+ordinary linear regression. The points in the scatter plot cluster around the
+$y=x$ line, indicating that the LASSO predictions track the true fat content
+reasonably well. The LASSO model therefore clearly outperforms the unregularized
+linear regression on unseen data, although the scatter is not negligible and
+some prediction error remains.
+
+\section*{Assignment 4: Theory}
+
+\subsection*{Task 4.1 What are the practical approaches for reducing the expected new data error, according to the book? }
+
+According to the book, a safe and direct approach to reduce the expected new data error ($E_{\text{new}}$) is to collect more training data if feasible. 
+
+If more data cannot be collected, one should balance model flexibility to achieve an optimal trade-off between bias and variance. 
+
+By monitoring training error and estimating $E_{\text{new}}$ via cross-validation, one can apply rules of thumb: if both errors are large (underfitting), increase model flexibility or reduce regularization; if the training error is near zero but the validation error is large (overfitting), decrease model flexibility or tighten regularization. 
+
+Ultimately, the optimal trade-off that minimizes $E_{\text{new}}$ is typically reached with neither a zero training error nor a zero generalization gap. (See page 79).
+%------------------------------------------------------------
+\newpage
+\appendix
+\section*{Appendix: R code}
+\addcontentsline{toc}{section}{Appendix: R code}
+
+\begin{lstlisting}
+library(tidyverse)
+library(caret)
+library(glmnet)
+
+# ---- Task 1.1: linear regression ----
+O_tec <- read_delim('tecator.csv', ",")  # 215 obs, 104 variables
+n <- ncol(O_tec)
+tec <- data.frame(O_tec[,c(n-2, 2:(n-3))]) # fat & channels
+set.seed(12345)
+n = nrow(tec)
+id = sample(1:n, floor(n*0.5))
+train = tec[id,]   # 107 obs
+test  = tec[-id,]  # 108 obs
+
+scaler  = preProcess(train)
+train_s = predict(scaler, train)
+test_s  = predict(scaler, test)
+
+tm_lr <- lm(Fat ~ ., data = train_s)
+
+a2_mse <- function(y, y_hat) mean((y - y_hat)^2)
+pred_train <- as.vector(predict(tm_lr, newdata = train_s))
+train_MSE <- a2_mse(train_s$Fat, pred_train)   # 3.599145e-05
+pred_test <- as.vector(predict(tm_lr, newdata = test_s))
+test_MSE <- a2_mse(test_s$Fat, pred_test)      # 4.554344
+
+# ---- Task 1.2: LASSO cost function (reported in text) ----
+
+# ---- Task 1.3: LASSO fit and coefficient path ----
+tm_lasso <- glmnet(as.matrix(train_s[,2:101]),
+                   train_s$Fat,
+                   alpha = 1,
+                   family = "gaussian")
+plot(tm_lasso, xvar = "lambda", label = TRUE)
+
+pf_lasso <- tm_lasso$lambda[tm_lasso$df == 3]
+range(pf_lasso)   # 0.05623144 0.06773096
+
+# ---- Task 1.4: Ridge fit and coefficient path ----
+tm_ridge <- glmnet(as.matrix(train_s[,2:101]),
+                   train_s$Fat,
+                   alpha = 0,
+                   family = "gaussian")
+plot(tm_ridge, xvar = "lambda", label = TRUE)
+
+# ---- Task 1.5: cross-validated LASSO ----
+tm_cv_lasso <- cv.glmnet(as.matrix(train_s[,2:101]),
+                         train_s$Fat,
+                         alpha = 1,
+                         family = 'gaussian')
+plot(tm_cv_lasso, sign.lambda = 1)
+
+lasso_coef <- coef(tm_cv_lasso, s = 'lambda.min')
+sum(lasso_coef[-1] != 0)           # 8 variables
+print(tm_cv_lasso$lambda.min)      # 0.004561105
+
+min_cv <- min(tm_cv_lasso$cvm)     # 0.08361769
+idx_4  <- which.min(abs(log(tm_cv_lasso$lambda) - (-4)))
+cv_4   <- tm_cv_lasso$cvm[idx_4]   # 0.1583491
+
+abline(v = log(tm_cv_lasso$lambda.min), col = "red",  lty = 2, lwd = 2)
+abline(v = -4,                          col = "blue", lty = 2)
+legend("topright",
+       legend = c("Optimal lambda", "log(lambda) = -4"),
+       col = c("red", "blue"), lty = 2)
+
+pred_test_lasso <- predict(tm_cv_lasso,
+                           newx = as.matrix(test_s[, 2:101]),
+                           s = "lambda.min")
+plot(test_s$Fat, as.vector(pred_test_lasso),
+     xlab = "Original test values", ylab = "Predicted test values",
+     main = "Original vs Predicted Test Values",
+     pch = 19, col = rgb(0,0,1,0.5), cex = 1.2)
+abline(0, 1, col = "red", lwd = 2)
+
+lasso_test_MSE <- a2_mse(test_s$Fat, as.vector(pred_test_lasso))
+print(lasso_test_MSE)              # 0.08619986
+\end{lstlisting}
+
+\end{document}

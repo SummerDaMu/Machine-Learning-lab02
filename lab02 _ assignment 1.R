@@ -38,10 +38,7 @@ tm_lasso <- glmnet(as.matrix(train_s[,2:101]),
                    alpha = 1, 
                    family = "gaussian")
 #2. plot, regression coefficients, log lambda, interpret.
-tm_lasso_plot <- function(){
-  plot(tm_lasso, xvar = "lambda", label = TRUE, sign.lambda =0)
-}
-tm_lasso_plot()
+plot(tm_lasso, xvar = "lambda", label = TRUE, sign.lambda =0)
 #3. lambda with three penalty factors
 pf_lasso <- tm_lasso$lambda[tm_lasso$df == 3] #find all lambdas (penalty factors) with three features.
 pf_lasso_range <- range(pf_lasso) #find the largest and smallest one.
@@ -54,10 +51,7 @@ tm_ridge <- glmnet(as.matrix(train_s[,2:101]),
                    alpha = 0, 
                    family = "gaussian")
 #2. plot, regression coefficients, log lambda, interpret.
-tm_ridge_plot <- function(){
-  plot(tm_ridge, xvar = "lambda", label = TRUE, sign.lambda =0)
-}
-tm_ridge_plot()
+plot(tm_ridge, xvar = "lambda", label = TRUE, sign.lambda =0)
 #3. what value of penalty factor
 pf_ridge <- tm_ridge$lambda[tm_ridge$df == 3] 
 print(pf_ridge) # 0, because all df equal to 100
